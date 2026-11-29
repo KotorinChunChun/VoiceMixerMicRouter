@@ -46,6 +46,28 @@ engines.pyではDemucsのget_model(descriptor(method)["model_entry"], repo=folde
 
 今回の採用版はなし。公式の互換パッチとしてlockだけを変更できず、上流ライブラリの互換修正とRust最小版の検討が必要なため採用を保留する。通常Cargo.tomlとCargo.lockのSHA-256は開始時と一致し、復旧操作は不要。隔離試験を再開する場合は同フォルダーのコピーを使う。製品へ採用する前に、上流の修正版または互換修正案の検証、合成PCMのFLAC往復、通常音声・接続・停止と製品ビルドが必要である。
 
+## 2026-11-29 urlの互換更新
+
+[RUSTSEC-2026-0592](https://rustsec.org/advisories/RUSTSEC-2026-0592.html)（GHSA-hrj5-67jp-wqp9）の公式修正版は2.5.9。[上流の修正](https://github.com/servo/rust-url/pull/1186)は `Url::origin()` が `blob:` の内部URLについて自身を再帰呼び出しする処理を廃止し、URL Standardに合わせる。
+
+着手時のGitHub mainと前回リリース作業ツリーは `a7d7795f89325daef2f70776bb9b9d5135ff7c7c` で一致し、Cargo.lockでは `url 2.5.8` を選択していた。指定された子リポジトリの作業ツリーは `a386ee9` で、READMEの編集と未追跡LICENSEがあった。既存作業を保持し、GitHub mainを基点に `feature/microuter-url-2.5.9` を別の作業ツリーに作った。
+
+Windows x64の通常構成の逆依存は `reqwest 0.13.4` と、reqwestが使う `tower-http 0.6.11`。MicRouterの設定画面・通常CLI・管理パイプには任意URLの入力欄がない。音声バックエンドのHTTPアクションはURLを解析し、http/https以外と埋め込み認証情報を拒否する。検査した製品ソース、reqwest、tower-httpの実装では、公告の2関数を呼び出す経路を確認できなかった。
+
+`cargo update --offline --manifest-path src/src-tauri/Cargo.toml -p url --precise 2.5.9` で公式crates.ioの `url 2.5.9` と、この版が最低限必要とする `form_urlencoded 1.2.3` を採用した。Cargo.lockの差分は両パッケージの版とチェックサムのみ。取得済みの2つのcrateのSHA-256はロックの値と一致した。製品の最小Rust版と保存形式は従来のまま。
+
+Windows x64の静的CRTリリースビルドと `cargo check --locked --all-features --bin voicemixer-mic` が成功した。生成したEXEで隔離CLIの通常35操作、仮想経路35操作と想定した5件のエラー、異常系のJSON・終了コードを確認した。既存常駐のPID一覧と利用者設定ファイルのハッシュは試験前後で一致した。
+
+隔離試験は製品バックエンドのHTTPアクションとConfigStoreを直接使用した。ポート指定、IPv6、国際化ドメイン、エンコード済みパスとクエリを含むhttp/httpsの5例を受理し、保存・再読込後のURL文字列はすべて一致した。対象外の方式、埋め込み認証情報、相対URLの6例は拒否した。ループバックHTTPは製品バックエンドで200を返し、HTTPSは製品バックエンドで未信頼証明書の接続を拒否した。同じreqwestに試験用CAを渡したHTTPSも成功した。両サーバーでパスとクエリを受信値まで照合し、OSの証明書信頼設定を変更せずに試験を完了した。
+
+Rustの通常回帰はWindowsの利用者権限で直列実行し、100件成功、1件失敗、実機条件付き等10件は除外した。制限付き環境でアクセス拒否だった名前付きパイプ2件は、利用者権限で成功した。RVCのエラー復旧試験1件は、更新前のv1.0.33試験バイナリと更新後の試験バイナリでそれぞれ4回実行し、いずれも `engine/tests.rs:529` で失敗した。試験が合成エラーを100ミリ秒後に確認する箇所であり、今回の採用差分とは別の既存課題として残す。
+
+[cookieの公告](https://rustsec.org/advisories/RUSTSEC-2026-0594.html)はfork後に複数プロセスが暗号化Cookieを発行する条件で、公告はWindowsを対象外と明記している。既存のSQLite・QUIC・heaplessの判断を引き継いだ。
+
+生ログは `dev/history/v1.0.33/logs/security-url-20261129/` に保存した。実デバイス・GUI・RVC実モデルの試験と、配布・導入・常駐の再起動は今回の範囲外。
+
+復旧が必要な場合は、基点 `a7d7795` のCargo.lockに戻し、`cargo build --locked --manifest-path src/src-tauri/Cargo.toml --release --bin voicemixer-mic` で再ビルドする。旧版のロックには公告対象の2.5.8が戻るため、復旧は互換性調査用とする。
+
 ## 起動コマンド（案内のみ）
 
 任意のフォルダーから設定画面を開く既存入口。本調査では実行していない。release/MicRouterの配備済みEXE・設定が必要で、不在時に自動インストールはしない。
