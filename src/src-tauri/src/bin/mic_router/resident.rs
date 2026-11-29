@@ -355,7 +355,7 @@ pub fn run(
                     }
                     ui::OVERLAY => {
                         let mut candidate = settings.clone();
-                        candidate.overlay_mode = candidate.overlay_mode.next();
+                        candidate.overlay_mode = candidate.overlay_mode.toggled();
                         match candidate.save(&path) {
                             Ok(()) => {
                                 settings = candidate;

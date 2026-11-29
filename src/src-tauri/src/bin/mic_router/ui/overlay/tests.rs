@@ -265,19 +265,21 @@ fn input_selection_outputs_and_click_gaps_stay_independent() {
 #[test]
 fn countdown_and_cursor_follow_visibility_and_interaction_state() {
     for (ms, remaining) in [
-        (0, Some(4)),
-        (999, Some(4)),
-        (1000, Some(3)),
-        (1999, Some(3)),
-        (2000, Some(2)),
-        (3000, Some(1)),
-        (3999, Some(1)),
-        (4000, None),
+        (0, Some(5)),
+        (999, Some(5)),
+        (1000, Some(4)),
+        (1999, Some(4)),
+        (2000, Some(3)),
+        (3000, Some(2)),
+        (3999, Some(2)),
+        (4000, Some(1)),
+        (4999, Some(1)),
         (5000, None),
+        (5001, None),
     ] {
         let elapsed = Duration::from_millis(ms);
         assert_eq!(brief_remaining(OverlayMode::Brief, elapsed), remaining);
-        assert_eq!(overlay_expired(OverlayMode::Brief, elapsed), ms >= 4000);
+        assert_eq!(overlay_expired(OverlayMode::Brief, elapsed), ms >= 5000);
         assert_eq!(brief_remaining(OverlayMode::Always, elapsed), None);
         assert_eq!(brief_remaining(OverlayMode::Off, elapsed), None);
         assert!(!overlay_expired(OverlayMode::Always, elapsed));
@@ -578,7 +580,7 @@ fn native_commands_menu_icons_and_nonactivating_overlay() {
         .lock()
         .unwrap()
         .1
-        .contains("数秒表示"));
+        .contains("5秒間表示"));
     assert!(ui
         .overlay
         .state
@@ -787,7 +789,7 @@ fn native_commands_menu_icons_and_nonactivating_overlay() {
     );
     assert_eq!(
         ui.overlay.state.paint.lock().unwrap().1,
-        "表示[F12]数秒表示  RVCノイズ抑制 OFF / 配信用[F9]ON 音声入力用[F10]OFF モニタ用[F11]OFF"
+        "表示[F12]5秒間表示  RVCノイズ抑制 OFF / 配信用[F9]ON 音声入力用[F10]OFF モニタ用[F11]OFF"
     );
     // 実カーソルを動かさず、各メッセージの座標だけで押したセルを選ぶ。
     // GetCursorPos で押下位置を読み直す実装では、各セルを区別できない。
@@ -996,18 +998,18 @@ fn native_commands_menu_icons_and_nonactivating_overlay() {
     }
     // カウントダウン描画と同じ状態の定期報告は、通知・期限を書き換えない。
     ui.show().unwrap();
-    assert_eq!(ui.overlay.state.countdown.load(Ordering::Relaxed), 4);
+    assert_eq!(ui.overlay.state.countdown.load(Ordering::Relaxed), 5);
     ui.overlay.shown = Instant::now() - Duration::from_millis(1500);
     let shown = ui.overlay.shown;
     let tip = ui.data.szTip;
     ui.overlay.refresh_countdown(Instant::now());
-    assert_eq!(ui.overlay.state.countdown.load(Ordering::Relaxed), 3);
+    assert_eq!(ui.overlay.state.countdown.load(Ordering::Relaxed), 4);
     ui.update(Mode::Direct, "running", "定期報告").unwrap();
     ui.update_telemetry(None, 1);
     ui.poll().unwrap();
     assert_eq!(ui.overlay.shown, shown);
     assert_eq!(ui.data.szTip, tip);
-    assert_eq!(ui.overlay.state.countdown.load(Ordering::Relaxed), 3);
+    assert_eq!(ui.overlay.state.countdown.load(Ordering::Relaxed), 4);
     // 同じ状態の報告は再描画せず、メーター更新も上部に限定する。
     unsafe {
         let _ = ValidateRect(Some(ui.overlay.hwnd), None);
@@ -1034,7 +1036,7 @@ fn native_commands_menu_icons_and_nonactivating_overlay() {
     ui.update(Mode::Direct, "running", "定期報告").unwrap();
     assert!(!unsafe { IsWindowVisible(ui.overlay.hwnd) }.as_bool());
     ui.show().unwrap();
-    assert_eq!(ui.overlay.state.countdown.load(Ordering::Relaxed), 4);
+    assert_eq!(ui.overlay.state.countdown.load(Ordering::Relaxed), 5);
     // フォーカスを奪わずドラッグし、モード変更・Off/Onでも座標を保持する。
     let foreground = unsafe { GetForegroundWindow() };
     let mut before_drag = RECT::default();

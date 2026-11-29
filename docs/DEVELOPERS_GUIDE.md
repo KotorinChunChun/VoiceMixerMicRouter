@@ -58,7 +58,7 @@ $report.steps | Select-Object step, op, ok
 | `output_toggle` / `output_hold` | `output` に1〜3、押下操作では `pressed` に真偽値を指定する。通常・押下・実効出力をそれぞれ `state.outputs` で確認できる |
 | `route_probe` | `devices` を指定したシナリオで、現在の入力・出力の計画と、合成信号を処理した各出力のピークを `detail` に出す |
 | `sound_preview` | `choice` に0〜7を指定する。効果音の波形を生成し、フレーム数、ピーク、試聴の出力先を報告する |
-| `overlay_cycle` / `overlay_show` / `overlay_elapse` | 表示モード切替、再表示、経過時間の模擬。経過時間は `milliseconds` で進め、表示状態と残り秒数を確認する |
+| `overlay_cycle` / `overlay_show` / `overlay_elapse` | 常時表示と5秒間表示の切替、再表示、経過時間の模擬。`settings_patch` で `overlay_mode: off` を設定し、適用すると非表示にできます。経過時間は `milliseconds` で進め、表示状態と残り秒数を確認する |
 
 各操作は `ok` と操作後の `state` を返します。操作が失敗した場合は `error` に理由を出し、後続の操作も実行します。終了コードは、すべての操作が成功した場合は0、失敗した操作がある場合は1、入力JSONや引数などに問題があり試験を開始できなかった場合は2です。`--config` や `--stop` などの通常の引数とは併用できません。
 

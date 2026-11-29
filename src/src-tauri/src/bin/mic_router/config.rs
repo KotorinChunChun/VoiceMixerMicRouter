@@ -27,7 +27,7 @@ pub const NOISE_PARAMETER: &str = "transient_noise_suppression";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const APP_NAME: &str = "VoiceMixerMicRouter";
 pub const UNSELECTED: &str = "未選択";
-pub(crate) const BRIEF_DURATION: Duration = Duration::from_secs(4);
+pub(crate) const BRIEF_DURATION: Duration = Duration::from_secs(5);
 pub fn initial_rvc_parameters() -> Value {
     json!({
         "model": "models/KahoA.pth", "index": "models/Kaho.index", "pitch": 10.0,
@@ -99,8 +99,8 @@ impl OverlayMode {
     pub const ALL: [Self; 3] = [Self::Off, Self::Brief, Self::Always];
     pub fn label(self) -> &'static str {
         match self {
-            Self::Off => "オフ",
-            Self::Brief => "数秒表示",
+            Self::Off => "非表示",
+            Self::Brief => "5秒間表示",
             Self::Always => "常時表示",
         }
     }
@@ -111,11 +111,10 @@ impl OverlayMode {
         (self == Self::Brief && self.visible_after(elapsed))
             .then(|| (BRIEF_DURATION.as_secs() - elapsed.as_secs()) as u8)
     }
-    pub fn next(self) -> Self {
+    pub fn toggled(self) -> Self {
         match self {
-            Self::Off => Self::Brief,
             Self::Brief => Self::Always,
-            Self::Always => Self::Off,
+            Self::Off | Self::Always => Self::Brief,
         }
     }
 }

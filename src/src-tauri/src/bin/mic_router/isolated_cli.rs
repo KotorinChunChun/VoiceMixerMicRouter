@@ -337,7 +337,7 @@ impl State {
                 return Ok(sound);
             }
             Operation::OverlayCycle => {
-                let next = self.applied.overlay_mode.next();
+                let next = self.applied.overlay_mode.toggled();
                 self.applied.overlay_mode = next;
                 self.draft.overlay_mode = next;
                 self.overlay_elapsed = Duration::ZERO;

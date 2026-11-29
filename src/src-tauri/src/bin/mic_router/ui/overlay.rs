@@ -148,7 +148,7 @@ fn overlay_controls(
 ) -> Vec<OverlayControl> {
     let mut items = Vec::new();
     let display_label = if display == OverlayMode::Brief {
-        "数秒"
+        "一時"
     } else {
         display.label()
     };
@@ -676,7 +676,7 @@ impl Overlay {
     }
     pub(super) fn poll_visibility(&mut self) {
         unsafe {
-            // ドラッグ中は数秒表示を消さず、離してから表示時間を数える。
+            // ドラッグ中は一時表示を消さず、離してから表示時間を数える。
             if self.state.drag.lock().unwrap().is_some() {
                 self.shown = Instant::now();
             }

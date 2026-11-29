@@ -45,7 +45,7 @@ foreach ($file in @($fixture, $routeFixture) + $ProtectedSettings) { $before[$fi
 
 $report = Invoke-Scenario 'success' $fixture 0
 $s = $report.steps
-Check ($report.ok -and $s.Count -eq 35) 'シナリオ全35操作が成功'
+Check ($report.ok -and $s.Count -eq 42) 'シナリオ全42操作が成功'
 Check ($s[1].state.draft_changed -and -not $s[4].state.draft_changed) '下書きと適用を分離'
 Check ($s[2].detail.choice -eq 7 -and $s[2].detail.device_id -eq 'fixture-render' -and
        $s[2].detail.frames -eq 4800 -and $s[2].detail.peak -gt 0 -and -not $s[2].detail.played) '効果音の試聴波形と下書きのデバイス'
@@ -56,19 +56,26 @@ Check (($s[8].state.outputs.effective -join ',') -eq 'False,True,False' -and
        ($s[10].state.outputs.effective -join ',') -eq 'False,False,True' -and
        ($s[11].state.outputs.effective -join ',') -eq 'True,False,False') '同時押下、押下中の排他、解放で出力を復元'
 Check (($s[13].state.outputs.saved -join ',') -eq 'True,True,True') '出力1〜3を切替可能'
-Check (-not $s[14].state.overlay.visible -and $s[15].state.overlay.visible -and
-       $s[16].state.overlay.remaining_seconds -eq 1 -and -not $s[17].state.overlay.visible -and
-       $s[18].state.overlay.visible -and $s[19].state.overlay.mode -eq 'always') 'オーバーレイの切替、4秒の期限、再表示'
+Check ($s[14].state.overlay.mode -eq 'always' -and
+       $s[15].state.overlay.mode -eq 'brief' -and $s[15].state.overlay.remaining_seconds -eq 5 -and
+       $s[16].state.overlay.visible -and $s[16].state.overlay.remaining_seconds -eq 1 -and
+       -not $s[17].state.overlay.visible -and $s[17].state.overlay.mode -eq 'brief' -and
+       $s[18].state.overlay.remaining_seconds -eq 5 -and
+       $s[19].state.overlay.mode -eq 'always' -and $s[19].state.overlay.visible) '常時と5秒間表示の切替、5秒の期限、再表示'
 Check ($s[22].state.mode -eq 'rvc' -and $s[24].state.mode -eq 'speaker_rvc' -and
        -not $s[25].state.noise_suppression -and $s[26].state.mode -eq 'direct') 'RVCモード、ノイズ、解放の状態遷移'
 $beforeReset = $s[32].detail
 Check ($beforeReset.applied.hotkeys[2].key -eq 'F4' -and $beforeReset.draft.hotkeys[2].key -eq 'None' -and
        $beforeReset.applied.rvc_parameters.pitch -eq 3 -and $beforeReset.draft.rvc_parameters.pitch -eq 10) 'キーとRVCのリセットは下書きだけ変更'
-$reset = $s[-1].detail.applied
+$reset = $s[34].detail.applied
 Check (-not $reset.rvc_enabled -and $reset.microphone_id -eq 'default://console' -and
        $reset.cable_id -eq 'default://console' -and $reset.voice_input_id -eq '' -and $reset.monitor_id -eq '' -and
        $reset.sound_device_id -eq 'default://console' -and ($reset.switch_sounds -join ',') -eq '1,2,3,4,5,6,7' -and
        $reset.hotkeys[13].ctrl_side -eq 'left' -and $reset.hotkeys[13].shift_side -eq 'left') '4タブのリセットを適用して既定値を確認'
+Check ($s[35].state.overlay.mode -eq 'always' -and
+       @($s[36..38] | Where-Object { $_.state.overlay.mode -ne 'off' -or $_.state.overlay.visible }).Count -eq 0) '設定の適用で非表示にし、再起動と表示要求の後も保持'
+Check (($s[39..41].state.overlay.mode -join ',') -eq 'brief,always,brief' -and
+       @($s[39..41] | Where-Object { -not $_.state.overlay.visible }).Count -eq 0) '非表示から復帰し、2択の切替では非表示にならない'
 
 $negative = Join-Path $run 'negative-input.json'
 $invalidSteps = @(

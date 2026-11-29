@@ -191,9 +191,9 @@ fn output_labels_migrate_and_roundtrip_without_changing_routing_settings() {
 }
 #[test]
 fn overlay_cycle_migration_and_saved_off_are_preserved() {
-    assert_eq!(OverlayMode::Off.next(), OverlayMode::Brief);
-    assert_eq!(OverlayMode::Brief.next(), OverlayMode::Always);
-    assert_eq!(OverlayMode::Always.next(), OverlayMode::Off);
+    assert_eq!(OverlayMode::Off.toggled(), OverlayMode::Brief);
+    assert_eq!(OverlayMode::Brief.toggled(), OverlayMode::Always);
+    assert_eq!(OverlayMode::Always.toggled(), OverlayMode::Brief);
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("settings.json");
     for (old, expected) in [(false, OverlayMode::Brief), (true, OverlayMode::Always)] {
