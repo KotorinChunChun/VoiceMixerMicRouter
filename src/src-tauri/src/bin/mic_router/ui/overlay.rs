@@ -72,6 +72,7 @@ pub(super) struct OverlayControl {
     pub(super) active: bool,
     pub(super) held: bool,
     pub(super) paused: bool,
+    pub(super) switching: bool,
     pub(super) enabled: bool,
     pub(super) status: String,
 }
@@ -205,6 +206,7 @@ fn overlay_controls(
             action,
             text,
             paused: false,
+            switching: false,
             held: match action {
                 OUTPUT1 => holds[0],
                 OUTPUT2 => holds[1],
@@ -296,9 +298,20 @@ fn configure_inputs(controls: &mut Vec<OverlayControl>, rvc_enabled: bool, phase
     }
     for control in controls
         .iter_mut()
-        .filter(|c| matches!(c.action, DIRECT | RVC | SPK_RVC))
+        .filter(|c| matches!(c.action, DIRECT | RVC | SPK_RVC | MUTED))
     {
-        control.status = input_status(control.active, phase).into();
+        // 残音の送信中、ワーカーが通知するモードは最後に要求された切替先。
+        control.switching = phase == "draining" && control.active;
+        control.status = if control.action == MUTED {
+            if control.switching {
+                "停止処理中"
+            } else {
+                ""
+            }
+        } else {
+            input_status(control.active, phase)
+        }
+        .into();
     }
 }
 
@@ -309,7 +322,7 @@ pub(super) fn input_status(active: bool, phase: &str) -> &'static str {
         match phase {
             "running" => "",
             "error" => "エラー",
-            "draining" => "送信待ち",
+            "draining" => "切替中",
             "stopping" => "無効",
             _ => "ロード中",
         }

@@ -1447,3 +1447,46 @@ fn temporary_pause_previews_only_outputs_restored_after_last_release() {
         [false; 3]
     );
 }
+
+#[test]
+fn drain_highlights_only_latest_target_until_completion_or_error() {
+    use super::super::transition_title;
+    let keys = default_hotkeys().map(|k| k.key_label().into());
+    for (mode, action, title) in [
+        (Mode::Direct, DIRECT, "MICへ切替中"),
+        (Mode::SpeakerRvc, SPK_RVC, "SPK-RVCへ切替中"),
+        (Mode::Rvc, RVC, "MIC-RVCへ切替中"),
+        (Mode::Muted, MUTED, "停止処理中"),
+    ] {
+        assert_eq!(transition_title(mode), title);
+        let mut controls = overlay_controls(
+            &keys,
+            mode,
+            OverlayMode::Always,
+            [false; 3],
+            "",
+            &crate::config::default_output_labels(),
+            [false; 3],
+        );
+        configure_inputs(&mut controls, true, "draining");
+        assert_eq!(controls.iter().filter(|c| c.switching).count(), 1);
+        let pending = controls.iter().find(|c| c.switching).unwrap();
+        assert_eq!(pending.action, action);
+        assert_eq!(
+            pending.status,
+            if action == MUTED {
+                "停止処理中"
+            } else {
+                "切替中"
+            }
+        );
+        let border = control_colors(pending).1;
+        for phase in ["running", "error", "starting"] {
+            configure_inputs(&mut controls, true, phase);
+            assert!(controls.iter().all(|c| !c.switching));
+            let target = controls.iter().find(|c| c.action == action).unwrap();
+            assert_ne!(control_colors(target).1, border);
+            assert!(!matches!(target.status.as_str(), "切替中" | "停止処理中"));
+        }
+    }
+}

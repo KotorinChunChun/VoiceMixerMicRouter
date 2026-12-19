@@ -100,6 +100,14 @@ impl OutputView {
     }
 }
 
+fn transition_title(target: Mode) -> String {
+    if target == Mode::Muted {
+        "停止処理中".into()
+    } else {
+        format!("{}へ切替中", target.label())
+    }
+}
+
 fn queue_action(action: usize) {
     ACTIONS.lock().unwrap().push(action);
 }
@@ -356,6 +364,7 @@ impl Ui {
                 (3, format!("{}・出力先未接続・再試行待ち", mode.label()))
             }
             "error" => (3, format!("{}：エラー・再試行待ち", mode.label())),
+            "draining" => (2, transition_title(mode)),
             "stopping" => (2, "終了しています…".into()),
             _ if mode.is_rvc() => (2, format!("{} 読込中", mode.label())),
             _ => (2, format!("{} 準備中", mode.label())),

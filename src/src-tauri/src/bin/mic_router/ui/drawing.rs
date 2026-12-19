@@ -18,6 +18,9 @@ pub(super) const fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
 }
 
 pub(super) fn control_colors(control: &OverlayControl) -> (COLORREF, COLORREF, COLORREF) {
+    if control.switching {
+        return (rgb(55, 61, 73), rgb(255, 209, 90), rgb(255, 246, 216));
+    }
     if control.paused {
         return (rgb(92, 69, 32), rgb(245, 194, 95), rgb(255, 245, 213));
     }
@@ -320,7 +323,8 @@ unsafe fn draw_meters(dc: HDC, controls: &[OverlayControl], snapshot: Option<&Sn
                 MONITOR => Some(2),
                 _ => None,
             };
-            let is_input = matches!(control.action, DIRECT | RVC | SPK_RVC);
+            let is_input = matches!(control.action, DIRECT | RVC | SPK_RVC)
+                || (control.action == MUTED && control.switching);
             if !is_input && (output_index.is_none() || !empty.is_empty()) {
                 continue;
             }
