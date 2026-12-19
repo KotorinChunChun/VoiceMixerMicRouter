@@ -520,13 +520,21 @@ fn runtime_rvc_failure_is_isolated_recreated_and_old_events_do_not_restart_it() 
         backend
             .runtime
             .bind_processor(active.rvc, Arc::new(FailingRvc));
-        thread::sleep(Duration::from_millis(100));
-        assert_eq!(
-            backend.controller.snapshot().nodes[&active.rvc].state,
-            RuntimeState::Running
-        );
-        active.tick_audio().unwrap();
-        assert!(active.rvc_error.as_ref().unwrap().contains("overflowed"));
+        // 他のビルドと重なっても、経過時間だけで障害通知の到着を仮定しない。
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            assert_eq!(
+                backend.controller.snapshot().nodes[&active.rvc].state,
+                RuntimeState::Running
+            );
+            active.tick_audio().unwrap();
+            if let Some(error) = &active.rvc_error {
+                assert!(error.contains("overflowed"), "{error}");
+                break;
+            }
+            assert!(Instant::now() < deadline, "RVCの模擬障害通知が届きません");
+            thread::sleep(Duration::from_millis(10));
+        }
         assert_eq!(
             active.phase(),
             if selected.is_rvc() {

@@ -337,7 +337,7 @@ fn settings_button_operates_in_an_isolated_overlay() {
         keys: &keys,
         mode: Mode::Muted,
         display: OverlayMode::Always,
-        outputs: [false; 3],
+        view: Default::default(),
         holds: [false; 3],
         noise: "RVCノイズ抑制 OFF",
         output_labels: &labels,
@@ -572,7 +572,10 @@ fn native_commands_menu_icons_and_nonactivating_overlay() {
     });
     let mut ui = Ui::new(Mode::Direct, &keys, OverlayMode::Brief, None, false, false).unwrap();
     ui.update(Mode::Direct, "running", "MIC").unwrap();
-    assert_eq!(ui.overlay.state.paint.lock().unwrap().0, "MIC 出力中");
+    assert_eq!(
+        ui.overlay.state.paint.lock().unwrap().0,
+        "MIC・配信用確認中"
+    );
     assert!(ui
         .overlay
         .state
@@ -1085,7 +1088,10 @@ fn native_commands_menu_icons_and_nonactivating_overlay() {
     assert!(ui.overlay.state.paint.lock().unwrap().0.contains("RVC"));
     ui.update(Mode::SpeakerRvc, "running", "SPK-RVC").unwrap();
     assert_eq!(ui.data.hIcon, ui.icons[5]);
-    assert_eq!(ui.overlay.state.paint.lock().unwrap().0, "SPK-RVC 出力中");
+    assert_eq!(
+        ui.overlay.state.paint.lock().unwrap().0,
+        "SPK-RVC・配信用確認中"
+    );
     assert!(send_existing(SPK_RVC).unwrap());
     assert_eq!(ui.poll().unwrap(), vec![SPK_RVC]);
     ui.update(Mode::Rvc, "running", "MIC-RVC").unwrap();
@@ -1318,5 +1324,73 @@ fn ptt_button_has_distinct_caption_color_and_only_pressed_outputs_light_up() {
         SelectObject(dc, previous);
         let _ = DeleteObject(font.into());
         let _ = DeleteDC(dc);
+    }
+}
+
+#[test]
+fn output_summary_follows_selected_routes_and_worker_state() {
+    use super::super::{OutputLink::*, OutputView};
+    let labels = ["配信", "通話", "手元"].map(String::from);
+    let mut view = OutputView {
+        selected: [true; 3],
+        links: [Ready; 3],
+        ..Default::default()
+    };
+    for (mask, expected) in [
+        "全出力OFF",
+        "配信ON",
+        "通話ON",
+        "配信／通話ON",
+        "手元ON",
+        "配信／手元ON",
+        "通話／手元ON",
+        "配信／通話／手元ON",
+    ]
+    .iter()
+    .enumerate()
+    {
+        view.enabled = std::array::from_fn(|i| mask & (1 << i) != 0);
+        assert_eq!(view.summary(&labels), *expected);
+    }
+    view.links = [Ready, Reconnecting, Missing];
+    assert_eq!(view.summary(&labels), "配信ON・通話再接続中・手元未接続");
+    view.links = [Inactive, Unknown, Ready];
+    assert_eq!(view.summary(&labels), "手元ON・配信経路無効・通話確認中");
+    view.selected = [false; 3];
+    assert_eq!(view.summary(&labels), "出力先未選択");
+}
+
+#[test]
+fn unavailable_outputs_show_their_state_only_for_enabled_routes() {
+    use super::super::{OutputLink::*, OutputView};
+    let view = OutputView {
+        selected: [true; 3],
+        enabled: [true, true, false],
+        links: [Missing, Reconnecting, Missing],
+    };
+    for mode in [Mode::Muted, Mode::Direct] {
+        let mut controls = overlay_controls(
+            &default_hotkeys().map(|k| k.key_label().into()),
+            mode,
+            OverlayMode::Always,
+            view.enabled,
+            "",
+            &crate::config::default_output_labels(),
+            [false; 3],
+        );
+        configure_outputs(&mut controls, view, "error", mode);
+        let statuses = controls
+            .iter()
+            .filter(|c| c.rect.top == OUTPUT_TOP)
+            .map(|c| c.status.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            statuses,
+            if mode == Mode::Muted {
+                ["", "", ""]
+            } else {
+                ["未接続", "再接続中", ""]
+            }
+        );
     }
 }

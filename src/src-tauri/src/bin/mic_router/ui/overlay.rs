@@ -255,6 +255,26 @@ fn configure_device_rows(
     }
 }
 
+fn configure_outputs(
+    controls: &mut [OverlayControl],
+    view: super::OutputView,
+    phase: &str,
+    mode: Mode,
+) {
+    if mode == Mode::Muted || !matches!(phase, "running" | "error") {
+        return;
+    }
+    for c in controls {
+        let index = match c.action {
+            OUTPUT1 => 0,
+            OUTPUT2 => 1,
+            MONITOR => 2,
+            _ => continue,
+        };
+        c.status = view.notice(index).into();
+    }
+}
+
 fn configure_inputs(controls: &mut Vec<OverlayControl>, rvc_enabled: bool, phase: &str) {
     if !rvc_enabled {
         controls.retain(|c| !matches!(c.action, RVC | SPK_RVC));
@@ -470,7 +490,7 @@ pub(super) struct Buttons<'a> {
     pub keys: &'a [String; HOTKEY_COUNT],
     pub mode: Mode,
     pub display: OverlayMode,
-    pub outputs: [bool; 3],
+    pub(super) view: super::OutputView,
     pub holds: [bool; 3],
     pub noise: &'a str,
     pub output_labels: &'a [String; 3],
@@ -542,13 +562,14 @@ impl Overlay {
             buttons.keys,
             buttons.mode,
             buttons.display,
-            buttons.outputs,
+            buttons.view.enabled,
             buttons.noise,
             buttons.output_labels,
             buttons.holds,
         );
         configure_inputs(&mut controls, buttons.rvc_enabled, buttons.phase);
         configure_device_rows(&mut controls, buttons.devices);
+        configure_outputs(&mut controls, buttons.view, buttons.phase, buttons.mode);
         if let Some(settings) = controls.iter_mut().find(|c| c.action == SETTINGS) {
             settings.active = self.state.locked.load(Ordering::Relaxed)
                 && !self.state.allow_mode_escape.load(Ordering::Relaxed);

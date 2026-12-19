@@ -1,11 +1,61 @@
 //! コマンドの世代管理と20ms制御ループ。RVCの遅い準備処理はセッションへ委ねる。
 
-use super::super::{Command, CommandSender, Status};
+use super::super::{Command, CommandSender, OutputLink, Status};
 use super::*;
 use std::{
     path::PathBuf,
     sync::mpsc::{self, Receiver},
 };
+
+impl Status {
+    fn observe_outputs(&mut self, active: &ResidentSession) {
+        use audio_mixer_backend::windows::worker_status::DeviceWorkerState;
+        let nodes = &active.session.backend().nodes;
+        self.output_links = [active.output, active.voice_input, active.monitor].map(|id| {
+            if !nodes.is_active(id) {
+                return OutputLink::Inactive;
+            }
+            match nodes.runtime_diagnostics(id).device_worker.map(|w| w.state) {
+                Some(DeviceWorkerState::Reconnecting) => OutputLink::Reconnecting,
+                Some(DeviceWorkerState::Stopped) => OutputLink::Inactive,
+                Some(DeviceWorkerState::Starting) => OutputLink::Unknown,
+                Some(DeviceWorkerState::Running) | None => OutputLink::Ready,
+            }
+        });
+        self.diagnostics = Some(active.snapshot());
+    }
+
+    // 起動失敗時はノードが存在しない。障害通知時だけ再生先一覧と照合する。
+    fn check_missing(&mut self, settings: &Settings, holds: [bool; 3]) {
+        use audio_mixer_backend::windows::{asio, devices::*};
+        let enabled = settings.with_output_holds(holds).output_flags();
+        if !enabled.contains(&true) {
+            return;
+        }
+        let Ok(devices) = list_device_choices(DeviceDirection::Render) else {
+            return;
+        };
+        for (i, id) in [
+            &settings.cable_id,
+            &settings.voice_input_id,
+            &settings.monitor_id,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if enabled[i]
+                && !asio::is_asio(id)
+                && !devices.iter().any(|d| match id.as_str() {
+                    DEFAULT_CONSOLE_ENDPOINT => d.is_default,
+                    DEFAULT_COMMUNICATIONS_ENDPOINT => d.is_default_communications,
+                    _ => &d.endpoint_id == id,
+                })
+            {
+                self.output_links[i] = OutputLink::Missing;
+            }
+        }
+    }
+}
 
 pub fn spawn(
     mut settings: Settings,
@@ -167,7 +217,10 @@ pub fn spawn(
                     retry = Instant::now() + Duration::from_secs(10);
                 }
                 if let Some(s) = &session {
-                    update.diagnostics = Some(s.snapshot());
+                    update.observe_outputs(s);
+                }
+                if update.phase == "error" {
+                    update.check_missing(&settings, output_holds);
                 }
                 if session.is_some() || applied.is_some() || update.phase == "error" {
                     let _ = events.send(update);
@@ -196,7 +249,9 @@ pub fn spawn(
                         report = Instant::now() - Duration::from_secs(2);
                     }
                     Err(e) => {
-                        let _ = events.send(Status::new(mode, generation, "error", e));
+                        let mut update = Status::new(mode, generation, "error", e);
+                        update.check_missing(&settings, output_holds);
+                        let _ = events.send(update);
                         retry = Instant::now() + Duration::from_secs(10);
                     }
                 }
@@ -238,7 +293,7 @@ pub fn spawn(
                     }
                     let mut update = Status::new(mode, generation, active.phase(), message);
                     update.applied = Some(response.applied);
-                    update.diagnostics = Some(active.snapshot());
+                    update.observe_outputs(active);
                     let _ = events.send(update);
                 }
                 if !active.preparation.pending() {
@@ -285,7 +340,7 @@ pub fn spawn(
                                 }
                             }
                             rollback_mode = None;
-                            update.diagnostics = Some(active.snapshot());
+                            update.observe_outputs(active);
                             let _ = events.send(update);
                         }
                     }
@@ -332,7 +387,7 @@ pub fn spawn(
                                 active.phase(),
                                 active.status_message(),
                             );
-                            update.diagnostics = Some(active.snapshot());
+                            update.observe_outputs(active);
                             if let Some(snapshot) = &*latest.lock().unwrap() {
                                 update.diagnostics.as_mut().unwrap()["overlay_telemetry"] = serde_json::json!({
                                     "latency_estimate_ms":snapshot.latency_ms,
@@ -349,7 +404,9 @@ pub fn spawn(
                         active.meters.reset();
                         active.delay.reset();
                         if !failed || Instant::now() >= retry {
-                            let _ = events.send(Status::new(mode, generation, "error", error));
+                            let mut update = Status::new(mode, generation, "error", error);
+                            update.check_missing(&settings, output_holds);
+                            let _ = events.send(update);
                             failed = true;
                             retry = Instant::now() + Duration::from_secs(10);
                         }

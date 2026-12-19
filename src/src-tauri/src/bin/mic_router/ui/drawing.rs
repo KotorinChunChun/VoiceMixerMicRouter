@@ -286,6 +286,30 @@ unsafe fn draw_meters(dc: HDC, controls: &[OverlayControl], snapshot: Option<&Sn
     let input = snapshot.map(|s| s.bins(now)[0]);
     let outputs = snapshot.map(|s| s.output_bins(now));
     unsafe {
+        let mut row = controls
+            .iter()
+            .filter(|c| c.rect.top == OUTPUT_TOP)
+            .peekable();
+        let empty = if row.peek().is_none() {
+            "出力先未選択"
+        } else if row.all(|c| !c.active) {
+            "全出力OFF"
+        } else {
+            ""
+        };
+        if !empty.is_empty() {
+            label_at(
+                dc,
+                empty,
+                RECT {
+                    left: 56,
+                    right: 448,
+                    top: OUTPUT_TOP + 22,
+                    bottom: OUTPUT_TOP + 38,
+                },
+                false,
+            );
+        }
         for control in controls {
             let output_index = match control.action {
                 OUTPUT1 => Some(0),
@@ -294,7 +318,7 @@ unsafe fn draw_meters(dc: HDC, controls: &[OverlayControl], snapshot: Option<&Sn
                 _ => None,
             };
             let is_input = matches!(control.action, DIRECT | RVC | SPK_RVC);
-            if !is_input && output_index.is_none() {
+            if !is_input && (output_index.is_none() || !empty.is_empty()) {
                 continue;
             }
             let top = control.rect.bottom + 1;
@@ -304,7 +328,7 @@ unsafe fn draw_meters(dc: HDC, controls: &[OverlayControl], snapshot: Option<&Sn
                 right: control.rect.right,
                 bottom: top + 16,
             };
-            let status = if is_input {
+            let status = if is_input || !control.status.is_empty() {
                 control.status.as_str()
             } else if !control.active
                 || snapshot.is_some_and(|s| !s.outputs_enabled[output_index.unwrap()])

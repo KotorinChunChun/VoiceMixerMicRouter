@@ -89,6 +89,16 @@ impl CommandSender {
         self.tx.send(command)
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum OutputLink {
+    #[default]
+    Unknown,
+    Ready,
+    Inactive,
+    Reconnecting,
+    Missing,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Status {
     pub mode: Mode,
@@ -97,6 +107,8 @@ pub struct Status {
     pub message: String,
     pub diagnostics: Option<serde_json::Value>,
     pub applied: Option<bool>,
+    #[serde(skip)]
+    pub output_links: [OutputLink; 3],
 }
 impl Status {
     pub fn new(mode: Mode, generation: u64, phase: &str, message: String) -> Self {
@@ -107,6 +119,7 @@ impl Status {
             message,
             diagnostics: None,
             applied: None,
+            output_links: [OutputLink::Unknown; 3],
         }
     }
 }

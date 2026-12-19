@@ -560,6 +560,7 @@ pub fn run(
                     settings.last_mode = next.mode;
                     settings.save(&path)?;
                 }
+                ui.output_links = next.output_links;
                 ui.update(next.mode, &next.phase, &next.message)?;
                 record(&next)?;
                 current = next;

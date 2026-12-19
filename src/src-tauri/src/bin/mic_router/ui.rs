@@ -1,5 +1,6 @@
 //! WebView不要のトレイ、グローバルキー、フォーカスを奪わないモード表示。
 use super::config::{Hotkey, Mode, OverlayMode, HOTKEY_COUNT};
+use super::engine::OutputLink;
 use super::hotkeys::RemoteHotkeys;
 use super::telemetry::Snapshot;
 use crate::actions::{requires_rvc, shortcut_badge, shortcut_index, HOTKEY_COMMANDS};
@@ -41,6 +42,54 @@ fn output_status(held: bool, enabled: bool) -> &'static str {
         "OFF"
     }
 }
+#[derive(Clone, Copy, Default)]
+struct OutputView {
+    selected: [bool; 3],
+    enabled: [bool; 3],
+    links: [OutputLink; 3],
+}
+
+impl OutputView {
+    fn notice(self, i: usize) -> &'static str {
+        if !self.selected[i] || !self.enabled[i] {
+            return "";
+        }
+        match self.links[i] {
+            OutputLink::Missing => "未接続",
+            OutputLink::Reconnecting => "再接続中",
+            OutputLink::Inactive => "経路無効",
+            OutputLink::Unknown => "確認中",
+            OutputLink::Ready => "",
+        }
+    }
+
+    fn summary(self, labels: &[String; 3]) -> String {
+        let mut ready = Vec::new();
+        let mut other = Vec::new();
+        for i in 0..3 {
+            if self.selected[i] && self.enabled[i] {
+                let notice = self.notice(i);
+                if notice.is_empty() {
+                    ready.push(labels[i].as_str());
+                } else {
+                    other.push(format!("{}{}", labels[i], notice));
+                }
+            }
+        }
+        if !ready.is_empty() {
+            other.insert(0, format!("{}ON", ready.join("／")));
+        }
+        if other.is_empty() {
+            return if self.selected.contains(&true) {
+                "全出力OFF"
+            } else {
+                "出力先未選択"
+            }.into();
+        }
+        other.join("・")
+    }
+}
+
 fn queue_action(action: usize) {
     ACTIONS.lock().unwrap().push(action);
 }
@@ -105,6 +154,7 @@ pub struct Ui {
     pub cable_enabled: bool,
     pub voice_input_enabled: bool,
     pub output_holds: [bool; 3],
+    pub output_links: [OutputLink; 3],
     pub output_labels: [String; 3],
     pub noise: bool,
     pub interaction_locked: bool,
@@ -192,6 +242,7 @@ impl Ui {
                 cable_enabled: true,
                 voice_input_enabled: false,
                 output_holds: [false; 3],
+                output_links: [OutputLink::Unknown; 3],
                 output_labels: super::config::default_output_labels(),
                 noise,
                 interaction_locked: false,
@@ -271,6 +322,11 @@ impl Ui {
         self.mode = mode;
         self.phase = phase.into();
         self.message = message.into();
+        let view = OutputView {
+            selected: self.devices.outputs,
+            enabled: [self.cable_enabled, self.voice_input_enabled, self.monitoring],
+            links: self.output_links,
+        };
         let (index, title) = match phase {
             "running" if mode == Mode::Muted => (4, "送信停止".into()),
             "running" => (
@@ -279,8 +335,13 @@ impl Ui {
                     Mode::SpeakerRvc => 5,
                     _ => 1,
                 },
-                format!("{} 出力中", mode.label()),
+                format!("{}・{}", mode.label(), view.summary(&self.output_labels)),
             ),
+            "error" if (0..3).any(|i| {
+                view.selected[i] && view.enabled[i] && view.links[i] == OutputLink::Missing
+            }) => {
+                (3, format!("{}・出力先未接続・再試行待ち", mode.label()))
+            }
             "error" => (3, format!("{}：エラー・再試行待ち", mode.label())),
             "stopping" => (2, "終了しています…".into()),
             _ if mode.is_rvc() => (2, format!("{} 読込中", mode.label())),
@@ -330,7 +391,11 @@ impl Ui {
                 "{}{}{}",
                 self.output_labels[i],
                 shortcut_badge(&self.shortcut_keys, action),
-                output_status(self.output_holds[i], on)
+                if matches!(phase, "running" | "error") && mode != Mode::Muted && !view.notice(i).is_empty() {
+                    view.notice(i)
+                } else {
+                    output_status(self.output_holds[i], on)
+                }
             )
         })
         .collect::<Vec<_>>()
@@ -349,11 +414,7 @@ impl Ui {
                 output_labels: &self.output_labels,
                 mode,
                 display: self.overlay_mode,
-                outputs: [
-                    self.cable_enabled,
-                    self.voice_input_enabled,
-                    self.monitoring,
-                ],
+                view,
                 noise: noise_state,
                 holds: self.output_holds,
             },
