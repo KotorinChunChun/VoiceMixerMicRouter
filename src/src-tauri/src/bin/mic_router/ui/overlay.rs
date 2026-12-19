@@ -71,6 +71,7 @@ pub(super) struct OverlayControl {
     pub(super) rect: RECT,
     pub(super) active: bool,
     pub(super) held: bool,
+    pub(super) paused: bool,
     pub(super) enabled: bool,
     pub(super) status: String,
 }
@@ -203,6 +204,7 @@ fn overlay_controls(
             status: String::new(),
             action,
             text,
+            paused: false,
             held: match action {
                 OUTPUT1 => holds[0],
                 OUTPUT2 => holds[1],
@@ -261,9 +263,6 @@ fn configure_outputs(
     phase: &str,
     mode: Mode,
 ) {
-    if mode == Mode::Muted || !matches!(phase, "running" | "error") {
-        return;
-    }
     for c in controls {
         let index = match c.action {
             OUTPUT1 => 0,
@@ -271,7 +270,15 @@ fn configure_outputs(
             MONITOR => 2,
             _ => continue,
         };
-        c.status = view.notice(index).into();
+        c.paused = view.paused[index];
+        if c.paused {
+            if let Some(name) = c.text.strip_suffix("OFF") {
+                c.text = name.to_owned();
+            }
+            c.status = "一時停止".into();
+        } else if mode != Mode::Muted && matches!(phase, "running" | "error") {
+            c.status = view.notice(index).into();
+        }
     }
 }
 

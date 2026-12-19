@@ -137,6 +137,7 @@ pub fn run(
         settings.monitoring,
         settings.noise_suppression(),
     )?;
+    ui.saved_outputs = settings.output_flags();
     ui.output_labels = settings.output_labels.clone();
     ui.rvc_enabled = settings.rvc_enabled;
     ui.devices = settings.device_selection();
@@ -514,6 +515,7 @@ pub fn run(
 
                         desired = settings.available_mode(desired);
                         ui.startup = settings.startup_mode;
+                        ui.saved_outputs = settings.output_flags();
                         ui.output_labels = settings.output_labels.clone();
                         let effective = settings.with_output_holds(held);
                         ui.cable_enabled = effective.cable_enabled;

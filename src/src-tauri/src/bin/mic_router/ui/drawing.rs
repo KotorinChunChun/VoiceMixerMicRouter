@@ -18,6 +18,9 @@ pub(super) const fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
 }
 
 pub(super) fn control_colors(control: &OverlayControl) -> (COLORREF, COLORREF, COLORREF) {
+    if control.paused {
+        return (rgb(92, 69, 32), rgb(245, 194, 95), rgb(255, 245, 213));
+    }
     if !control.active {
         if control.action == SETTINGS {
             return (rgb(33, 101, 94), rgb(93, 183, 169), rgb(255, 255, 255));

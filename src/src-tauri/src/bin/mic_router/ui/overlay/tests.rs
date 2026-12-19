@@ -1367,6 +1367,7 @@ fn unavailable_outputs_show_their_state_only_for_enabled_routes() {
         selected: [true; 3],
         enabled: [true, true, false],
         links: [Missing, Reconnecting, Missing],
+        ..Default::default()
     };
     for mode in [Mode::Muted, Mode::Direct] {
         let mut controls = overlay_controls(
@@ -1393,4 +1394,56 @@ fn unavailable_outputs_show_their_state_only_for_enabled_routes() {
             }
         );
     }
+}
+
+#[test]
+fn temporary_pause_previews_only_outputs_restored_after_last_release() {
+    use super::super::{OutputLink, OutputView};
+    let keys = default_hotkeys().map(|k| k.key_label().into());
+    let flags = |mask: u8| std::array::from_fn(|i| mask & (1 << i) != 0);
+    for saved in (0..8).map(flags) {
+        for mask in [0, 1, 3, 2, 6, 7, 5, 4, 0] {
+            let holds = flags(mask);
+            let enabled = if mask == 0 { saved } else { holds };
+            let view = OutputView {
+                selected: [true; 3],
+                enabled,
+                links: [OutputLink::Ready; 3],
+                paused: OutputView::paused_outputs([true; 3], saved, holds),
+            };
+            let mut controls = overlay_controls(
+                &keys,
+                Mode::Direct,
+                OverlayMode::Always,
+                enabled,
+                "",
+                &crate::config::default_output_labels(),
+                holds,
+            );
+            configure_outputs(&mut controls, view, "running", Mode::Direct);
+            for (i, c) in controls
+                .iter()
+                .filter(|c| c.rect.top == OUTPUT_TOP)
+                .enumerate()
+            {
+                assert_eq!(c.active, enabled[i]);
+                assert_eq!(c.held, holds[i]);
+                assert_eq!(c.paused, saved[i] && !enabled[i]);
+                if c.paused {
+                    assert_eq!(c.status, "一時停止");
+                    assert!(!c.text.ends_with("OFF"));
+                    let mut ordinary = c.clone();
+                    ordinary.paused = false;
+                    assert_ne!(control_colors(c), control_colors(&ordinary));
+                } else {
+                    assert!(c.status.is_empty());
+                    assert!(c.text.ends_with(output_status(holds[i], enabled[i])));
+                }
+            }
+        }
+    }
+    assert_eq!(
+        OutputView::paused_outputs([true, false, true], [true; 3], [false, true, false]),
+        [false; 3]
+    );
 }

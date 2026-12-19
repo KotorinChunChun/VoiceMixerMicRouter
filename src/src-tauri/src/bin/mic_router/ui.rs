@@ -47,9 +47,19 @@ struct OutputView {
     selected: [bool; 3],
     enabled: [bool; 3],
     links: [OutputLink; 3],
+    paused: [bool; 3],
 }
 
 impl OutputView {
+    fn paused_outputs(
+        selected: [bool; 3],
+        saved: [bool; 3],
+        held: [bool; 3],
+    ) -> [bool; 3] {
+        let holding = (0..3).any(|i| selected[i] && held[i]);
+        std::array::from_fn(|i| holding && selected[i] && saved[i] && !held[i])
+    }
+
     fn notice(self, i: usize) -> &'static str {
         if !self.selected[i] || !self.enabled[i] {
             return "";
@@ -154,6 +164,7 @@ pub struct Ui {
     pub cable_enabled: bool,
     pub voice_input_enabled: bool,
     pub output_holds: [bool; 3],
+    pub saved_outputs: [bool; 3],
     pub output_links: [OutputLink; 3],
     pub output_labels: [String; 3],
     pub noise: bool,
@@ -242,6 +253,7 @@ impl Ui {
                 cable_enabled: true,
                 voice_input_enabled: false,
                 output_holds: [false; 3],
+                saved_outputs: [false; 3],
                 output_links: [OutputLink::Unknown; 3],
                 output_labels: super::config::default_output_labels(),
                 noise,
@@ -326,6 +338,7 @@ impl Ui {
             selected: self.devices.outputs,
             enabled: [self.cable_enabled, self.voice_input_enabled, self.monitoring],
             links: self.output_links,
+            paused: OutputView::paused_outputs(self.devices.outputs, self.saved_outputs, self.output_holds),
         };
         let (index, title) = match phase {
             "running" if mode == Mode::Muted => (4, "送信停止".into()),
@@ -391,7 +404,9 @@ impl Ui {
                 "{}{}{}",
                 self.output_labels[i],
                 shortcut_badge(&self.shortcut_keys, action),
-                if matches!(phase, "running" | "error") && mode != Mode::Muted && !view.notice(i).is_empty() {
+                if view.paused[i] {
+                    "一時停止"
+                } else if matches!(phase, "running" | "error") && mode != Mode::Muted && !view.notice(i).is_empty() {
                     view.notice(i)
                 } else {
                     output_status(self.output_holds[i], on)
