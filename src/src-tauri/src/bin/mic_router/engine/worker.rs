@@ -27,7 +27,7 @@ impl Status {
 
     // 起動失敗時はノードが存在しない。障害通知時だけ再生先一覧と照合する。
     fn check_missing(&mut self, settings: &Settings, holds: [bool; 3]) {
-        use audio_mixer_backend::windows::{asio, devices::*};
+        use audio_mixer_backend::windows::devices::*;
         let enabled = settings.with_output_holds(holds).output_flags();
         if !enabled.contains(&true) {
             return;
@@ -44,7 +44,6 @@ impl Status {
         .enumerate()
         {
             if enabled[i]
-                && !asio::is_asio(id)
                 && !devices.iter().any(|d| match id.as_str() {
                     DEFAULT_CONSOLE_ENDPOINT => d.is_default,
                     DEFAULT_COMMUNICATIONS_ENDPOINT => d.is_default_communications,

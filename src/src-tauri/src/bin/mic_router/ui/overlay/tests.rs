@@ -669,6 +669,7 @@ fn native_commands_menu_icons_and_nonactivating_overlay() {
         DestroyMenu(menu).unwrap();
     }
     ui.interaction_locked = false;
+    ui.output_links = [super::super::OutputLink::Ready; 3];
     ui.set_display(OverlayMode::Always, true, true).unwrap();
     assert!(ui
         .overlay
@@ -1090,7 +1091,7 @@ fn native_commands_menu_icons_and_nonactivating_overlay() {
     assert_eq!(ui.data.hIcon, ui.icons[5]);
     assert_eq!(
         ui.overlay.state.paint.lock().unwrap().0,
-        "SPK-RVC・配信用確認中"
+        "SPK-RVC・配信用ON"
     );
     assert!(send_existing(SPK_RVC).unwrap());
     assert_eq!(ui.poll().unwrap(), vec![SPK_RVC]);
@@ -1489,4 +1490,71 @@ fn drain_highlights_only_latest_target_until_completion_or_error() {
             assert!(!matches!(target.status.as_str(), "切替中" | "停止処理中"));
         }
     }
+}
+
+#[test]
+#[ignore = "実ウィンドウで出力・押下・切替先の表示を確認する。音声と物理キーは使わない"]
+fn native_route_status_transitions() {
+    use super::super::OutputLink;
+    assert!(unsafe { FindWindowW(PCWSTR(wide(CLASS).as_ptr()), PCWSTR::null()) }.is_err());
+    let keys = default_hotkeys().map(|mut key| {
+        key.enabled = false;
+        key
+    });
+    let mut ui = Ui::new(Mode::Direct, &keys, OverlayMode::Always, None, false, false).unwrap();
+    let check = |ui: &mut Ui, mode, phase: &str, expected: &str| {
+        ui.update(mode, phase, "").unwrap();
+        unsafe {
+            assert!(IsWindowVisible(ui.overlay.hwnd).as_bool());
+            assert!(UpdateWindow(ui.overlay.hwnd).as_bool());
+        }
+        let tip = ui.data.szTip;
+        assert!(
+            String::from_utf16_lossy(&tip).contains(expected),
+            "{expected}"
+        );
+    };
+    ui.cable_enabled = false;
+    check(&mut ui, Mode::Direct, "running", "全出力OFF");
+    ui.cable_enabled = true;
+    ui.saved_outputs = [true, false, false];
+    ui.output_links = [OutputLink::Missing; 3];
+    check(&mut ui, Mode::Direct, "error", "出力先未接続");
+    ui.output_links = [OutputLink::Ready; 3];
+    check(&mut ui, Mode::Direct, "running", "配信用ON");
+    ui.cable_enabled = false;
+    ui.monitoring = true;
+    ui.output_holds = [false, false, true];
+    check(&mut ui, Mode::Direct, "running", "一時停止");
+    assert!(ui
+        .overlay
+        .state
+        .controls
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|c| c.action == OUTPUT1 && c.paused));
+    ui.cable_enabled = true;
+    ui.monitoring = false;
+    ui.output_holds = [false; 3];
+    check(&mut ui, Mode::Rvc, "running", "配信用ON");
+    check(&mut ui, Mode::Direct, "draining", "MICへ切替中");
+    check(&mut ui, Mode::Muted, "draining", "停止処理中");
+    assert!(ui
+        .overlay
+        .state
+        .controls
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|c| c.action == MUTED && c.switching));
+    check(&mut ui, Mode::Muted, "running", "送信停止");
+    assert!(ui
+        .overlay
+        .state
+        .controls
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|c| !c.switching && !c.paused));
 }
